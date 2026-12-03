@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { AppSettings, RadioStation } from '../types/radio';
+import {
+  isNative,
+  nativeGetIcyTitle,
+  nativeSetSystemVolume,
+  nativeStartService,
+  onMediaAction,
+  onSystemVolumeChange,
+} from '../services/native';
 
 export interface RadioPlayerState {
   currentStation: RadioStation | null;
@@ -18,7 +26,10 @@ export function useRadioPlayer(
   settings: AppSettings,
   onUpdateSettings: (newSettings: Partial<AppSettings>) => void
 ) {
-  const [currentStationIndex, setCurrentStationIndex] = useState<number>(0);
+  const [currentStationIndex, setCurrentStationIndex] = useState<number>(() => {
+    const idx = stations.findIndex(s => s.id === settings.startStationId);
+    return idx >= 0 ? idx : 0;
+  });
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [nowPlayingTitle, setNowPlayingTitle] = useState<string>('');
@@ -38,6 +49,7 @@ export function useRadioPlayer(
   // Resolve stream URL: if http:// and app is on https, route through server proxy
   const resolveStreamUrl = useCallback((url: string): string => {
     if (!url) return '';
+    if (isNative) return url; // v APK ni strežnika/proxyja; promet dovoljen v manifestu
     const isHttpsPage = typeof window !== 'undefined' && window.location.protocol === 'https:';
     if (isHttpsPage && url.startsWith('http://') && settings.useProxyForHttp) {
       return `/api/proxy-stream?url=${encodeURIComponent(url)}`;
@@ -45,11 +57,22 @@ export function useRadioPlayer(
     return url;
   }, [settings.useProxyForHttp]);
 
+  // APK: tipke za glasnost na telefonu spremenijo osnovno glasnost (drsnik jim sledi)
+  useEffect(() => {
+    if (!isNative) return;
+    return onSystemVolumeChange((level) => {
+      onUpdateSettings({ volume: level });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+
   // Initialize Audio element once
   useEffect(() => {
     const audio = new Audio();
     audio.preload = 'none';
-    audio.volume = settings.volume;
+    // APK: zvok vedno 100 %, glasnost ureja sistem (kot na telefonu)
+    audio.volume = isNative ? 1 : settings.volume;
     audioRef.current = audio;
 
     const onPlay = () => {
@@ -185,8 +208,17 @@ export function useRadioPlayer(
       targetVol = targetVol * fadeRatio;
     }
 
+    if (isNative) {
+      // Glasnost = sistemska glasnost medija; dvig/pojemanje preko nje, ko igra
+      const level = isPlaying ? targetVol : settings.volume;
+      nativeSetSystemVolume(level);
+      setEffectiveVolume(level);
+      return;
+    }
+
     rampVolumeTo(targetVol);
   }, [
+    isPlaying,
     settings.volume,
     settings.boostEnabled,
     settings.boostAmount,
@@ -202,6 +234,12 @@ export function useRadioPlayer(
   // Fetch ICY metadata periodically
   const fetchIcyMetadata = useCallback(async (station: RadioStation) => {
     if (!station || !station.url) return;
+    if (isNative) {
+      // V APK bere ICY native vtičnik neposredno iz toka (brez CORS)
+      const title = await nativeGetIcyTitle(station.url);
+      if (title) setNowPlayingTitle(title);
+      return;
+    }
     try {
       const resp = await fetch(`/api/icy?url=${encodeURIComponent(station.url)}`);
       if (resp.ok) {
@@ -247,6 +285,12 @@ export function useRadioPlayer(
 
     setError(null);
     setIsLoading(true);
+    const wasPaused = audioRef.current.paused;
+    const startTimerIfNeeded = () => {
+      if (wasPaused && settings.playDuration > 0) {
+        setTimerRemaining(prev => (prev === null ? settings.playDuration * 60 : prev));
+      }
+    };
 
     const streamUrl = resolveStreamUrl(station.url);
     if (audioRef.current.src !== streamUrl) {
@@ -258,10 +302,11 @@ export function useRadioPlayer(
       await audioRef.current.play();
       setIsPlaying(true);
       setIsLoading(false);
+      startTimerIfNeeded();
     } catch (err: unknown) {
       console.warn('Audio play error:', err);
       // Try proxy fallback if not already using proxy
-      if (!streamUrl.includes('/api/proxy-stream')) {
+      if (!isNative && !streamUrl.includes('/api/proxy-stream')) {
         try {
           const proxyUrl = `/api/proxy-stream?url=${encodeURIComponent(station.url)}`;
           audioRef.current.src = proxyUrl;
@@ -269,6 +314,7 @@ export function useRadioPlayer(
           await audioRef.current.play();
           setIsPlaying(true);
           setIsLoading(false);
+          startTimerIfNeeded();
           return;
         } catch (e2) {
           console.error('Proxy fallback failed:', e2);
@@ -278,7 +324,7 @@ export function useRadioPlayer(
       setIsPlaying(false);
       setError('Predvajanje ni uspelo. Preverite povezavo ali URL postaje.');
     }
-  }, [currentStation, resolveStreamUrl]);
+  }, [currentStation, resolveStreamUrl, settings.playDuration]);
 
   const stop = useCallback(() => {
     if (audioRef.current) {
@@ -328,6 +374,34 @@ export function useRadioPlayer(
     const prevIdx = (currentStationIndex - 1 + stations.length) % stations.length;
     selectStation(prevIdx, isPlaying);
   }, [currentStationIndex, stations.length, isPlaying, selectStation]);
+
+  // APK: obvestilo z gumbi (zaklenjen zaslon) + storitev v ospredju, dokler igra
+  const serviceStartedRef = useRef(false);
+  useEffect(() => {
+    if (!isNative) return;
+    if (isPlaying) {
+      serviceStartedRef.current = true;
+      nativeStartService(currentStation?.name || 'RadioKlic', nowPlayingTitle, true);
+    } else if (serviceStartedRef.current) {
+      // ustavljeno: obvestilo ostane z gumbom Predvajaj, wake lock se sprosti
+      nativeStartService(currentStation?.name || 'RadioKlic', '', false);
+    }
+  }, [isPlaying, currentStation?.name, nowPlayingTitle]);
+
+  // APK: gumbi iz obvestila / zaklenjenega zaslona / slušalk
+  const mediaHandlersRef = useRef({
+    play: () => {}, stop: () => {}, next: () => {}, prev: () => {},
+  });
+  mediaHandlersRef.current = {
+    play: () => { if (!isPlaying) play(); },
+    stop: () => { if (isPlaying) stop(); },
+    next: nextStation,
+    prev: prevStation,
+  };
+  useEffect(() => {
+    if (!isNative) return;
+    return onMediaAction((a) => mediaHandlersRef.current[a]?.());
+  }, []);
 
   // Android MediaSession setup for lock screen, bluetooth, and notification controls
   useEffect(() => {
@@ -453,7 +527,10 @@ export function useRadioPlayer(
   const setVolume = useCallback((vol: number) => {
     const clamped = Math.max(0, Math.min(1, vol));
     onUpdateSettings({ volume: clamped });
-    if (audioRef.current && !isSpeechBoostActive) {
+    if (isNative) {
+      nativeSetSystemVolume(clamped);
+      setEffectiveVolume(clamped);
+    } else if (audioRef.current && !isSpeechBoostActive) {
       audioRef.current.volume = clamped;
       setEffectiveVolume(clamped);
     }
