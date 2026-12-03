@@ -14,32 +14,42 @@ jobs:
       - name: Prenos izvorne kode
         uses: actions/checkout@v4
 
-      - name: Namestitev Java JDK 17
+      - name: Namestitev Java JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
-      - name: Namestitev Node.js 20
+      - name: Namestitev Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Namestitev paketov
         run: npm install --legacy-peer-deps
 
-      - name: Izgradnja spletne aplikacije
-        run: npm run build
-
       - name: Namestitev Capacitor
         run: npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
+
+      - name: Izgradnja spletne aplikacije
+        run: npm run build
 
       - name: Konfiguracija Android projekta
         env:
           CI: true
         run: |
-          npx cap init "Internetni Radio" "si.radio.internetni" --web-dir=dist || true
-          npx cap add android || true
+          # JSON config namesto .ts (izogne se napaki 'CommonJS' z novim TypeScriptom)
+          rm -f capacitor.config.ts capacitor.config.js
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "si.radio.internetni",
+            "appName": "Internetni Radio",
+            "webDir": "dist",
+            "server": { "androidScheme": "https" },
+            "android": { "allowMixedContent": true }
+          }
+          EOF
+          [ -d android ] || npx cap add android
           npx cap sync android
 
       - name: Izgradnja Android APK paketa
