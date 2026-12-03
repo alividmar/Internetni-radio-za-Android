@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Mic, Radio, Volume2 } from 'lucide-react';
 import { RadioStation } from '../types/radio';
 import { translations } from '../i18n/translations';
@@ -16,6 +16,8 @@ interface NowPlayingSectionProps {
   onSelectStation: (index: number) => void;
   onPrevStation: () => void;
   onNextStation: () => void;
+  leftSlot?: ReactNode;
+  rightSlot?: ReactNode;
 }
 
 export const NowPlayingSection: React.FC<NowPlayingSectionProps> = ({
@@ -31,6 +33,8 @@ export const NowPlayingSection: React.FC<NowPlayingSectionProps> = ({
   onSelectStation,
   onPrevStation,
   onNextStation,
+  leftSlot,
+  rightSlot,
 }) => {
   const t = translations[lang];
 
@@ -74,6 +78,10 @@ export const NowPlayingSection: React.FC<NowPlayingSectionProps> = ({
         </button>
       </div>
 
+      {/* Vrstica: levi drsnik | ikona + "Zdaj predvaja" | desni drsnik */}
+      <div className="w-full max-w-md grid grid-cols-[1fr_auto_1fr] items-center gap-1 px-1">
+      <div className="flex justify-center">{leftSlot}</div>
+      <div className="flex flex-col items-center">
       {/* Velika ikona predvajane postaje */}
       <div className="relative mt-2 mb-3 flex items-center justify-center">
         {/* Animated Sound Wave Rings when Playing */}
@@ -82,10 +90,10 @@ export const NowPlayingSection: React.FC<NowPlayingSectionProps> = ({
         )}
 
         <div
-          className={`relative w-28 h-28 sm:w-36 sm:h-36 rounded-2xl overflow-hidden shadow-2xl transition-all duration-300 border-2 ${
+          className={`relative w-28 h-28 sm:w-36 sm:h-36 rounded-2xl overflow-hidden shadow-2xl transition-all duration-300 border-4 ${
             isPlaying
-              ? 'border-emerald-500/80 shadow-emerald-500/25 scale-102 ring-4 ring-emerald-500/20'
-              : 'border-slate-700/80 shadow-black/40 grayscale-20'
+              ? 'border-emerald-500 shadow-emerald-500/25'
+              : 'border-rose-600 shadow-rose-900/30'
           } bg-slate-900 flex items-center justify-center`}
         >
           {currentStation?.icon ? (
@@ -107,19 +115,6 @@ export const NowPlayingSection: React.FC<NowPlayingSectionProps> = ({
             </div>
           )}
 
-          {/* Playing indicator pill */}
-          {isPlaying && (
-            <div className="absolute bottom-2 left-2 right-2 bg-slate-950/80 backdrop-blur-sm rounded-md py-0.5 px-1.5 flex items-center justify-center gap-1.5 border border-emerald-500/30">
-              <span className="flex h-2 w-2 relative">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-              </span>
-              <span className="text-[10px] font-bold tracking-wider text-emerald-400 uppercase">
-                V ŽIVO (LIVE)
-              </span>
-            </div>
-          )}
-
           {isLoading && (
             <div className="absolute inset-0 bg-slate-950/75 flex flex-col items-center justify-center backdrop-blur-xs">
               <div className="w-8 h-8 border-3 border-emerald-400 border-t-transparent rounded-full animate-spin" />
@@ -131,11 +126,15 @@ export const NowPlayingSection: React.FC<NowPlayingSectionProps> = ({
         </div>
       </div>
 
+      <span className="text-[11px] uppercase tracking-widest text-slate-400 font-bold">
+        {t.nowPlaying}
+      </span>
+      </div>
+      <div className="flex justify-center">{rightSlot}</div>
+      </div>
+
       {/* 2. Naslov “Zdaj predvaja” */}
       <div className="w-full max-w-lg text-center px-4">
-        <span className="text-[11px] uppercase tracking-widest text-slate-400 font-bold">
-          {t.nowPlaying}
-        </span>
         <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight mt-0.5 line-clamp-2 min-h-[3rem] flex items-center justify-center px-2">
           {nowPlayingTitle ? (
             <span className="text-slate-100">{nowPlayingTitle}</span>

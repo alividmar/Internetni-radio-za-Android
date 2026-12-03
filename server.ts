@@ -242,7 +242,16 @@ app.get(['/manifest.json', '/manifest.webmanifest'], (_req: Request, res: Respon
   res.sendFile(manifestPath);
 });
 
-// 5. Download complete project archive (.tar.gz) for GitHub / local build
+// 5. Download complete project ZIP archive for GitHub / local build
+app.get(['/api/download-zip', '/radio-android.zip'], (_req: Request, res: Response) => {
+  const zipPath = path.resolve(__dirname, 'public', 'radio-android.zip');
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', 'attachment; filename="radio-android.zip"');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.sendFile(zipPath);
+});
+
+// 6. Download complete project archive (.tar.gz)
 app.get('/api/download-project', (_req: Request, res: Response) => {
   res.setHeader('Content-Type', 'application/gzip');
   res.setHeader('Content-Disposition', 'attachment; filename="internetni-radio-android.tar.gz"');

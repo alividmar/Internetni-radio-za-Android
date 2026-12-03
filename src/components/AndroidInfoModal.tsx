@@ -33,7 +33,7 @@ export const AndroidInfoModal: React.FC<AndroidInfoModalProps> = ({
 git add .
 git commit -m "Internetni radio za Android"
 git branch -M main
-git remote add origin https://github.com/VASE_UPORABNISKO_IME/radio.git
+git remote add origin https://github.com/alividmar/Internetni-radio-za-Android.git
 git push -u origin main`;
 
   const copyGitCommands = () => {
@@ -127,16 +127,19 @@ git push -u origin main`;
             {/* Step 1: Download code archive */}
             <div className="p-3 bg-slate-900 rounded-xl border border-slate-800 space-y-2">
               <span className="text-xs font-bold text-white block">
-                1. korak: Prenesite celotno kodo aplikacije
+                1. korak: Prenesite celotno kodo aplikacije (ZIP)
               </span>
               <a
-                href="/api/download-project"
-                download="internetni-radio-android.tar.gz"
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow transition active:scale-95"
+                href="/api/download-zip"
+                download="radio-android.zip"
+                className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md transition active:scale-95"
               >
                 <Download className="w-4 h-4" />
-                <span>Prenesi kodo projekta (.tar.gz)</span>
+                <span>Prenesi projekt kot ZIP (radio-android.zip)</span>
               </a>
+              <span className="text-[10px] text-slate-400 block text-center">
+                Standardna ZIP datoteka, ki jo v Windows ali Mac odprete z dvojnim klikom (Brez ukazov in brez napak).
+              </span>
             </div>
 
             {/* Step 2: Push to GitHub */}

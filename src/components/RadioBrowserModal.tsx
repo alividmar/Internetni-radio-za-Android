@@ -1,3 +1,4 @@
+import { searchRadioBrowser } from '../services/radioBrowser';
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Search, Globe, Music, ThumbsUp, Plus, Check, Play, Square, Loader2 } from 'lucide-react';
 import { RadioBrowserStation, RadioStation } from '../types/radio';
@@ -55,6 +56,7 @@ export const RadioBrowserModal: React.FC<RadioBrowserModalProps> = ({
   const [sortBy, setSortBy] = useState('votes');
   const [results, setResults] = useState<RadioBrowserStation[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
   const [addedUuids, setAddedUuids] = useState<Set<string>>(new Set());
 
   // Audio preview state
@@ -75,15 +77,16 @@ export const RadioBrowserModal: React.FC<RadioBrowserModalProps> = ({
       params.append('order', sortBy);
       params.append('limit', '50');
 
-      const response = await fetch(`/api/radio-browser/search?${params.toString()}`);
-      if (response.ok) {
-        const data = await response.json();
-        if (Array.isArray(data)) {
-          setResults(data);
-        }
-      }
+      const data = await searchRadioBrowser(params);
+      setResults(data as RadioBrowserStation[]);
+      setSearchError('');
     } catch (err) {
       console.error('Radio browser search error:', err);
+      setSearchError(
+        lang === 'sl'
+          ? 'Iskanje ni uspelo. Preveri internetno povezavo in poskusi znova.'
+          : 'Search failed. Check your connection and try again.'
+      );
     } finally {
       setIsSearching(false);
     }
@@ -274,7 +277,7 @@ export const RadioBrowserModal: React.FC<RadioBrowserModalProps> = ({
             </div>
           ) : results.length === 0 ? (
             <div className="py-12 text-center text-slate-500 text-sm">
-              {t.noResultsFound}
+              {searchError || t.noResultsFound}
             </div>
           ) : (
             results.map((st) => {
